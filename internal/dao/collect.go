@@ -24,7 +24,9 @@ func NewCollectDao(db *gorm.DB, rdb *redis.Client) *CollectDao {
 func (d *CollectDao) InsertVisitLog(log model.VisitLog) error {
 	/* 插入数据 */
 	if d.db != nil {
-		d.db.Create(&log)
+		if err := d.db.Create(&log).Error; err != nil {
+			return err
+		}
 		return nil
 	}
 	return errors.New("InsertVisitLog failed")
@@ -35,8 +37,8 @@ func (d *CollectDao) IncrementPV(ctx context.Context, path string) error {
 		return errors.New("IncrementPV failed")
 	}
 	// 使用SortedSet维护排名
-	pathPVKey := consts.GetDailyStatKey(time.Now().Format(consts.DateLayout), consts.RedisKeySuffixPathRank)
-	totalPVKey := consts.GetDailyStatKey(time.Now().Format(consts.DateLayout), consts.RedisKeySuffixTotalPV)
+	pathPVKey := consts.GetDailyStatKey(consts.GetTodayDate(), consts.RedisKeySuffixPathRank)
+	totalPVKey := consts.GetDailyStatKey(consts.GetTodayDate(), consts.RedisKeySuffixTotalPV)
 	/* 插入数据 */
 	if err := d.rdb.ZIncrBy(ctx, pathPVKey, 1, path).Err(); err != nil {
 		return err

@@ -4,26 +4,27 @@ import (
 	"Blog-Backend/consts"
 	"Blog-Backend/dto/request"
 	"Blog-Backend/internal/dao"
-	"Blog-Backend/internal/ws"
+	"Blog-Backend/internal/service/admin"
 	"Blog-Backend/model"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"log"
 	"time"
 )
 
 type CollectService struct {
-	dao *dao.CollectDao
-	hub *ws.Hub
+	dao       *dao.CollectDao
+	publisher *admin.DashboardPublisher
 }
 
-func NewCollectService(dao *dao.CollectDao, hub *ws.Hub) *CollectService {
-	return &CollectService{dao: dao, hub: hub}
+func NewCollectService(dao *dao.CollectDao, publisher *admin.DashboardPublisher) *CollectService {
+	return &CollectService{dao: dao, publisher: publisher}
 }
 
 func (s *CollectService) Collect(info request.CollectServiceDTO) error {
 
-	log := model.VisitLog{
+	visitlog := model.VisitLog{
 		VisitTime:   consts.GetCurrentUTCTime(),
 		ClientTime:  info.ClientTime,
 		Path:        info.Path,
@@ -50,7 +51,7 @@ func (s *CollectService) Collect(info request.CollectServiceDTO) error {
 		Lon:         info.Lon,
 	}
 
-	if err := s.dao.InsertVisitLog(log); err != nil {
+	if err := s.dao.InsertVisitLog(visitlog); err != nil {
 		return err
 	}
 
@@ -58,15 +59,28 @@ func (s *CollectService) Collect(info request.CollectServiceDTO) error {
 	go func() {
 		bg, cancel := consts.GetTimeoutContext(context.Background(), consts.RedisOperationTimeout)
 		defer cancel()
-		_ = s.dao.IncrementPV(bg, info.Path)
-		_ = s.dao.IncrementUV(bg, info.Path, info.VisitorID)
-		_ = s.dao.RecordOnline(bg, info.VisitorID)
-		_ = s.dao.RecordLatency(bg, info.Path, info.Latency)
+		if err := s.dao.IncrementPV(bg, info.Path); err != nil {
+			log.Printf("更新 PV 失败: %v", err)
+			return
+		}
+		if err := s.dao.IncrementUV(bg, info.Path, info.VisitorID); err != nil {
+			log.Printf("更新 UV 失败: %v", err)
+			return
+		}
+		if err := s.dao.RecordOnline(bg, info.VisitorID); err != nil {
+			log.Printf("更新在线人数失败: %v", err)
+			return
+		}
 
 		// 广播
-		if s.hub != nil {
-
+		if s.publisher != nil {
+			publicCtx, cancel := context.WithTimeout(context.Background(), consts.RedisOperationTimeout)
+			defer cancel()
+			if err := s.publisher.Publish(publicCtx); err != nil {
+				log.Printf("推送看板信息失败: %v", err)
+			}
 		}
+		_ = s.dao.RecordLatency(bg, info.Path, info.Latency)
 	}()
 
 	return nil

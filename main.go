@@ -31,7 +31,7 @@ func main() {
 	}
 
 	/* 初始化组件 它们依赖于数据库 */
-	comps := bootstrap.InitComponet()
+	comps := bootstrap.InitComponent()
 
 	/* 启动定时任务*/
 	cronStop := task.InitCron(comps)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -56,6 +57,8 @@ func syncRedisToDB() {
 
 	// 使用PipeLine实现批量读取
 	pipe := core.RDB.Pipeline()
+	sitePVCmd := pipe.Get(ctx, keyTotalPV)
+	siteUVCmd := pipe.PFCount(ctx, keyTotalUV)
 
 	// 创建切片存储返回结果
 	uvCmds := make([]*redis.IntCmd, len(pathZSet))
@@ -110,11 +113,38 @@ func syncRedisToDB() {
 		uvKeysToDelete = append(uvKeysToDelete, consts.GetDailyPathUVKey(yesterday, path))
 	}
 
-	// 批量插入数据库
-	err = core.DB.Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "date"}, {Name: "path"}},
-		UpdateAll: true,
-	}).Create(&stats).Error
+	pv, err := sitePVCmd.Int64()
+	if err != nil {
+		log.Printf("读取全站 PV 失败: %v", err)
+		return
+	}
+	uv, err := siteUVCmd.Result()
+	if err != nil {
+		log.Printf("读取全站 UV 失败: %v", err)
+		return
+	}
+
+	siteStat := model.DailySiteStat{
+		Date: yesterdayTime,
+		PV:   pv,
+		UV:   uv,
+	}
+
+	// 使用事务 批量插入数据库
+
+	err = core.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "date"}, {Name: "path"}},
+			UpdateAll: true,
+		}).Create(&stats).Error; err != nil {
+			return err
+		}
+
+		return tx.Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "date"}},
+			DoUpdates: clause.AssignmentColumns([]string{"pv", "uv"}),
+		}).Create(&siteStat).Error
+	})
 
 	if err != nil {
 		log.Printf("向数据库同步数据时发生错误:%v", err)

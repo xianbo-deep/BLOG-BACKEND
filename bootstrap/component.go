@@ -18,6 +18,7 @@ import (
 	svc_github "Blog-Backend/internal/service/github"
 	svc_public "Blog-Backend/internal/service/public"
 
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 )
 
@@ -26,7 +27,10 @@ type Components struct {
 
 	GithubSVC *service.DiscussionService
 
-	DB *gorm.DB
+	DB  *gorm.DB
+	RDB *redis.Client
+
+	WsHub *ws.Hub
 
 	Admin struct {
 		AccessLog   *ctrl_admin.AccessLogController
@@ -45,9 +49,11 @@ type Components struct {
 	Github struct {
 		GithubWebhook *ctrl_github.GithubWebhookController
 	}
+
+	DashboardPublisher *svc_admin.DashboardPublisher
 }
 
-func InitComponet() *Components {
+func InitComponent() *Components {
 	c := &Components{}
 	// CacheClient初始化
 	cacheClient := cache.NewCacheDAO(core.RDB)
@@ -70,6 +76,11 @@ func InitComponet() *Components {
 	c.Mailer = mailer
 
 	c.DB = core.DB
+	c.RDB = core.RDB
+
+	c.WsHub = hub
+	dashboardPublisher := svc_admin.NewPublisher(core.DB, core.RDB, hub)
+	c.DashboardPublisher = dashboardPublisher
 
 	// dao初始化
 	analysisDao := dao.NewAnalysisDao(core.DB)
@@ -88,7 +99,7 @@ func InitComponet() *Components {
 	loginService := svc_admin.NewLoginService()
 	performanceService := svc_admin.NewPerformanceService(performanceDao)
 	visitormapService := svc_admin.NewVisitorMapSerive(visitormapDao)
-	collectService := svc_public.NewCollectService(collectDao, hub)
+	collectService := svc_public.NewCollectService(collectDao, dashboardPublisher)
 	githubWebhookService := svc_github.NewGithubWebhookService(discussionService, webhookDao)
 	subscribeService := svc_public.NewSubscribeService(subscribeDao, mailer)
 

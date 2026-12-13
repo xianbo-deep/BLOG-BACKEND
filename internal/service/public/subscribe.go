@@ -82,7 +82,6 @@ func (s *SubscribeService) VerifyEmail(ctx context.Context, mail string, subscri
 }
 
 func (s *SubscribeService) generateVC() string {
-	rand.Seed(time.Now().UnixNano())
 	vc := rand.Intn(900000) + 100000
 	return strconv.Itoa(vc)
 }

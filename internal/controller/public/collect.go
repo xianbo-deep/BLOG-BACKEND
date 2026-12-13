@@ -37,6 +37,7 @@ func (ctrl *CollectController) CollectHandler(c *gin.Context) {
 	// 限流
 	ctx := c.Request.Context()
 
+	// 短时间内去重
 	ok, err := ctrl.svc.DedupeVisitorPath(ctx, req.VisitorID, req.Path, 2*time.Second)
 	if err != nil {
 		common.Fail(c, http.StatusInternalServerError, consts.CodeInternal, err.Error())

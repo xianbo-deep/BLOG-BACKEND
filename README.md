@@ -46,7 +46,7 @@
 入口为 `main.go`，启动顺序（与代码一致）：
 
 1. `core.Init()`：初始化 PostgreSQL / Redis / GeoIP / IP2Region（`core/db.go`）
-2. `bootstrap.InitComponet()`：组装 DAO / Service / Controller / Mailer / WS Hub 等（`bootstrap/component.go`）
+2. `bootstrap.InitComponent()`：组装 DAO / Service / Controller / Mailer / WS Hub 等（`bootstrap/component.go`）
 3. `task.InitCron(comps)`：注册并启动定时任务（`internal/task/cron.go`）
 4. `router.SetupRouter(comps)`：初始化 Gin 路由（`router/router.go`）
 

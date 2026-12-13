@@ -2,6 +2,7 @@ package task
 
 import (
 	"Blog-Backend/bootstrap"
+	"Blog-Backend/internal/job/dashboard"
 	"Blog-Backend/internal/job/deadlink"
 	"Blog-Backend/internal/job/discReport"
 	"Blog-Backend/internal/job/sync"
@@ -22,6 +23,9 @@ func InitCron(cmp *bootstrap.Components) func() {
 
 	// 注册评论区周报
 	discReport.RegisterDiscussionDigest(c, cmp)
+
+	// 注册 dashboard websocket 更新任务
+	dashboard.RegisterRealtimeJob(c, cmp)
 
 	// 启动定时任务
 	c.Start()

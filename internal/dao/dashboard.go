@@ -73,13 +73,14 @@ func (d *DashboardDao) GetHistoryTrends(limit int) ([]response.DashboardTrends, 
 	// 初始化变量
 	var result []response.DashboardTrends
 	// 给定日期
-	today := consts.TransferTimeByLoc(time.Now()).Truncate(consts.TimeRangeDay)
-	err := d.db.Table("daily_article_stats").
-		Select("to_char(date at time zone 'Asia/Shanghai', 'YYYY-MM-DD') as date, sum(pv) as pv,sum(uv) as uv").
-		Where("date < ?", today).
-		Order("to_char(date at time zone 'Asia/Shanghai', 'YYYY-MM-DD') desc").
-		Group("to_char(date at time zone 'Asia/Shanghai', 'YYYY-MM-DD')").
-		Limit(limit).
+	now := time.Now().In(consts.DefaultLoc)
+	today := now.Format(consts.DateLayout)
+	start := now.AddDate(0, 0, -limit).Format(consts.DateLayout)
+
+	err := d.db.Table("daily_site_stats").
+		Select("to_char(date, 'YYYY-MM-DD') AS date, pv, uv").
+		Where("date >= ? AND date < ?", start, today).
+		Order("date DESC").
 		Scan(&result).Error
 
 	if err != nil {
@@ -181,8 +182,8 @@ func (d *DashboardDao) GetLastDayPVUV() (response.DashboardTrends, error) {
 	yesterday := consts.TransferTimeByLoc(time.Now().AddDate(0, 0, -1)).Format(consts.DateLayout)
 	// 复用结构体
 	var result response.DashboardTrends
-	err := d.db.Table("daily_article_stats").
-		Select("coalesce(sum(pv), 0) as pv,coalesce(sum(uv), 0) as uv").
+	err := d.db.Table("daily_site_stats").
+		Select("pv, uv").
 		Where("date = ?", yesterday).
 		Scan(&result).
 		Error
