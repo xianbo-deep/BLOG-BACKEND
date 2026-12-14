@@ -56,6 +56,7 @@ func (ws *WsClient) Write() {
 	for {
 		select {
 		case message, ok := <-ws.send:
+			_ = ws.conn.SetWriteDeadline(time.Now().Add(consts.WriteWait))
 			if !ok {
 				_ = ws.conn.WriteMessage(websocket.CloseMessage, []byte{})
 				return
